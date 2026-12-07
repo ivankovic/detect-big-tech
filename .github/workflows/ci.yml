@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    name: Spec and generated files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python tools/gen.py --check
+
+  python:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    needs: spec
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e "python[test]"
+      - run: python -m pytest python/tests
+
+  dogfood:
+    # GitHub-hosted runners are Azure VMs: this is a live detection test on real infrastructure.
+    name: Live detection on ${{ matrix.os }}
+    needs: python
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e python
+      - name: By default a GitHub-hosted runner is not big tech (it is a public cloud)
+        shell: bash
+        run: |
+          python -m bigtechdetector --json | tee default.json
+          python -c "import json; d=json.load(open('default.json')); assert d['company'] is None, d"
+      - name: With --public-cloud it is Microsoft's public cloud
+        shell: bash
+        run: |
+          python -m bigtechdetector --public-cloud --json | tee cloud.json
+          python -c "import json; d=json.load(open('cloud.json')); assert d['company'] == 'microsoft' and d['is_public_cloud'], d"
+      - name: Active detection (informational)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python -m bigtechdetector --public-cloud --active --json || true

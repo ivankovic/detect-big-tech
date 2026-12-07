@@ -1,0 +1,50 @@
+# Generated locally by tooling, not part of the project
+OVERVIEW.md
+
+# Secrets and personal settings
+.env
+.env.*
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.hypothesis/
+
+# Rust
+target/
+
+# Node / TypeScript
+node_modules/
+coverage/
+*.tsbuildinfo
+
+# Java
+*.class
+.gradle/
+
+# C++
+cmake-build-*/
+compile_commands.json
+.cache/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*~

@@ -1,0 +1,890 @@
+# bigtechdetector rule specification.
+#
+# This file is the single source of truth for every language implementation.
+# Implementations never parse it at runtime: `tools/gen.py` validates it and
+# compiles it into a constant table for each language (and into docs/rules.md).
+# The semantics of every field are defined in docs/spec.md.
+#
+# Every rule MUST cite at least one public URL that explains why the signal
+# means what the rule says. `tools/check_links.py` verifies that they resolve.
+
+schema_version = 1
+
+# ---------------------------------------------------------------------------
+# Companies. `id` values are stable API: never rename, only add.
+# ---------------------------------------------------------------------------
+[companies.google]
+name = "Google (Alphabet)"
+homepage = "https://about.google/"
+
+[companies.microsoft]
+name = "Microsoft (incl. GitHub)"
+homepage = "https://www.microsoft.com/"
+
+[companies.amazon]
+name = "Amazon (incl. AWS)"
+homepage = "https://www.amazon.com/"
+
+[companies.openai]
+name = "OpenAI"
+homepage = "https://openai.com/"
+
+[companies.anthropic]
+name = "Anthropic"
+homepage = "https://www.anthropic.com/"
+
+[companies.palantir]
+name = "Palantir"
+homepage = "https://www.palantir.com/"
+
+[companies.meta]
+name = "Meta (Facebook)"
+homepage = "https://www.meta.com/"
+
+[companies.ibm]
+name = "IBM"
+homepage = "https://www.ibm.com/"
+
+[companies.oracle]
+name = "Oracle"
+homepage = "https://www.oracle.com/"
+
+[companies.apple]
+name = "Apple"
+homepage = "https://www.apple.com/"
+
+[companies.spacex]
+name = "SpaceX"
+homepage = "https://www.spacex.com/"
+
+[companies.tesla]
+name = "Tesla"
+homepage = "https://www.tesla.com/"
+
+[companies.x]
+name = "X Corp (formerly Twitter)"
+homepage = "https://x.com/"
+
+[companies.netflix]
+name = "Netflix"
+homepage = "https://www.netflix.com/"
+
+[companies.nvidia]
+name = "NVIDIA"
+homepage = "https://www.nvidia.com/"
+
+[companies.alibaba]
+name = "Alibaba Group (incl. Alibaba Cloud)"
+homepage = "https://www.alibabagroup.com/"
+
+[companies.salesforce]
+name = "Salesforce (incl. Heroku)"
+homepage = "https://www.salesforce.com/"
+
+[companies.bytedance]
+name = "ByteDance"
+homepage = "https://www.bytedance.com/"
+
+[companies.tencent]
+name = "Tencent"
+homepage = "https://www.tencent.com/"
+
+[companies.samsung]
+name = "Samsung"
+homepage = "https://www.samsung.com/"
+
+[companies.huawei]
+name = "Huawei (incl. Huawei Cloud)"
+homepage = "https://www.huawei.com/"
+
+# ---------------------------------------------------------------------------
+# Cloud / hosted-platform rules: code running on the company's infrastructure
+# as a customer (a VM, a serverless function, a hosted CI runner, ...).
+# ---------------------------------------------------------------------------
+
+# --- Google Cloud ----------------------------------------------------------
+
+[[rules]]
+id = "google.gce.dmi-product-name"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "compute-engine"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS product name is 'Google Compute Engine'."
+when = [{ source = "file:/sys/class/dmi/id/product_name", match = "equals", values = ["Google Compute Engine"] }]
+references = [
+  "https://docs.cloud.google.com/compute/docs/instances/detect-compute-engine",
+  "https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify",
+  "https://github.com/systemd/systemd/blob/3c26737bd6e24ba7e2fbeccd992ce5449d3f2ebd/src/basic/virt.c",
+]
+
+[[rules]]
+id = "google.gce.dmi-product-serial"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "compute-engine"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS product serial starts with 'GoogleCloud-' (used when the product name is missing; usually root-only)."
+when = [{ source = "file:/sys/class/dmi/id/product_serial", match = "prefix", values = ["GoogleCloud-"] }]
+references = ["https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify"]
+
+[[rules]]
+id = "google.gce.dns-search"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "compute-engine"
+confidence = "high"
+mode = "passive"
+summary = "resolv.conf search list contains google.internal, which the VM's DHCP configures."
+when = [{ source = "dns_search", match = "domain", values = ["google.internal"] }]
+references = ["https://docs.cloud.google.com/compute/docs/internal-dns"]
+
+[[rules]]
+id = "google.cloud-run.service"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "cloud-run"
+confidence = "medium"
+mode = "passive"
+summary = "K_SERVICE, K_REVISION and K_CONFIGURATION are set (Cloud Run container contract). Medium because self-hosted Knative sets the same variables."
+when = [
+  { source = "env:K_SERVICE", match = "present" },
+  { source = "env:K_REVISION", match = "present" },
+  { source = "env:K_CONFIGURATION", match = "present" },
+]
+references = ["https://docs.cloud.google.com/run/docs/container-contract"]
+
+[[rules]]
+id = "google.cloud-run.job"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "cloud-run-jobs"
+confidence = "high"
+mode = "passive"
+summary = "CLOUD_RUN_JOB and CLOUD_RUN_EXECUTION are set (Cloud Run jobs container contract)."
+when = [
+  { source = "env:CLOUD_RUN_JOB", match = "present" },
+  { source = "env:CLOUD_RUN_EXECUTION", match = "present" },
+]
+references = ["https://docs.cloud.google.com/run/docs/container-contract"]
+
+[[rules]]
+id = "google.app-engine"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "app-engine"
+confidence = "high"
+mode = "passive"
+summary = "GAE_APPLICATION and GAE_DEPLOYMENT_ID are set by the App Engine runtime."
+when = [
+  { source = "env:GAE_APPLICATION", match = "present" },
+  { source = "env:GAE_DEPLOYMENT_ID", match = "present" },
+]
+references = ["https://docs.cloud.google.com/appengine/docs/standard/python3/runtime"]
+
+[[rules]]
+id = "google.gce.metadata-server"
+company = "google"
+kind = "cloud"
+platform = "gcp"
+service = "compute-engine"
+confidence = "high"
+mode = "active"
+summary = "The link-local metadata server answers with the 'Metadata-Flavor: Google' response header."
+references = [
+  "https://docs.cloud.google.com/compute/docs/metadata/querying-metadata",
+  "https://docs.cloud.google.com/compute/docs/instances/detect-compute-engine",
+]
+[rules.http]
+method = "GET"
+url = "http://169.254.169.254/computeMetadata/v1/"
+headers = { "Metadata-Flavor" = "Google" }
+expect_status = 200
+expect_header = { name = "Metadata-Flavor", value = "Google" }
+
+# --- Amazon Web Services ---------------------------------------------------
+
+[[rules]]
+id = "amazon.ec2.dmi-sys-vendor"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "ec2"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS system vendor is 'Amazon EC2' (Nitro instances, both virtualized and .metal)."
+when = [{ source = "file:/sys/class/dmi/id/sys_vendor", match = "equals", values = ["Amazon EC2"] }]
+references = [
+  "https://github.com/systemd/systemd/blob/3c26737bd6e24ba7e2fbeccd992ce5449d3f2ebd/src/basic/virt.c",
+  "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/identify_ec2_instances.html",
+]
+
+[[rules]]
+id = "amazon.ec2.hypervisor-uuid"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "ec2"
+confidence = "high"
+mode = "passive"
+summary = "Xen hypervisor UUID starts with 'ec2' (older Xen-based instances)."
+when = [{ source = "file:/sys/hypervisor/uuid", match = "prefix", values = ["ec2"], case_insensitive = true }]
+references = [
+  "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/identify_ec2_instances.html",
+  "https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify",
+]
+
+[[rules]]
+id = "amazon.ec2.hostname"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "ec2"
+confidence = "high"
+mode = "passive"
+summary = "Hostname uses the EC2 private DNS form (*.ec2.internal or *.compute.internal)."
+when = [{ source = "hostname", match = "domain", values = ["ec2.internal", "compute.internal"] }]
+references = ["https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/hostname-types.html"]
+
+[[rules]]
+id = "amazon.ec2.dns-search"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "ec2"
+confidence = "high"
+mode = "passive"
+summary = "resolv.conf search list contains the EC2 private DNS domain (ec2.internal or <region>.compute.internal)."
+when = [{ source = "dns_search", match = "domain", values = ["ec2.internal", "compute.internal"] }]
+references = [
+  "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/hostname-types.html",
+  "https://docs.aws.amazon.com/vpc/latest/userguide/AmazonDNS-concepts.html",
+]
+
+[[rules]]
+id = "amazon.lambda"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "lambda"
+confidence = "medium"
+mode = "passive"
+summary = "AWS_LAMBDA_FUNCTION_NAME is set by the Lambda runtime. Medium because local emulators (e.g. SAM CLI) set it too."
+when = [{ source = "env:AWS_LAMBDA_FUNCTION_NAME", match = "present" }]
+references = ["https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html"]
+
+[[rules]]
+id = "amazon.ecs"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "ecs"
+confidence = "high"
+mode = "passive"
+summary = "ECS_CONTAINER_METADATA_URI_V4 is injected into every ECS task container (EC2 and Fargate)."
+when = [{ source = "env:ECS_CONTAINER_METADATA_URI_V4", match = "present" }]
+references = ["https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-metadata-endpoint-v4.html"]
+
+[[rules]]
+id = "amazon.codebuild"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "codebuild"
+confidence = "high"
+mode = "passive"
+summary = "CODEBUILD_BUILD_ID is set in every AWS CodeBuild build environment."
+when = [{ source = "env:CODEBUILD_BUILD_ID", match = "present" }]
+references = ["https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html"]
+
+[[rules]]
+id = "amazon.ec2.imds"
+company = "amazon"
+kind = "cloud"
+platform = "aws"
+service = "ec2"
+confidence = "high"
+mode = "active"
+summary = "The instance metadata service answers a plain GET (IMDSv1) with an 'i-' instance id. Instances that require IMDSv2 answer 401 and are left to the passive rules: IMDSv2 needs a PUT, which active mode never sends."
+references = ["https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html"]
+[rules.http]
+method = "GET"
+url = "http://169.254.169.254/latest/meta-data/instance-id"
+expect_status = 200
+expect_body_prefix = "i-"
+
+# --- Microsoft Azure and GitHub -------------------------------------------
+
+[[rules]]
+id = "microsoft.azure.dmi-chassis-asset-tag"
+company = "microsoft"
+kind = "cloud"
+platform = "azure"
+service = "virtual-machines"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS chassis asset tag is Azure's fixed value 7783-7084-3265-9085-8269-3286-77. (sys_vendor 'Microsoft Corporation' alone is NOT used: local Hyper-V VMs report it too.)"
+when = [{ source = "file:/sys/class/dmi/id/chassis_asset_tag", match = "equals", values = ["7783-7084-3265-9085-8269-3286-77"] }]
+references = [
+  "https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify",
+  "https://github.com/canonical/cloud-init/blob/d8f758fcc2bd6d440b94e9baf4045959fc0df26a/cloudinit/sources/DataSourceAzure.py",
+]
+
+[[rules]]
+id = "microsoft.azure.dns-search"
+company = "microsoft"
+kind = "cloud"
+platform = "azure"
+service = "virtual-machines"
+confidence = "high"
+mode = "passive"
+summary = "resolv.conf search list contains Azure-provided DNS suffix *.internal.cloudapp.net."
+when = [{ source = "dns_search", match = "domain", values = ["internal.cloudapp.net"] }]
+references = ["https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances"]
+
+[[rules]]
+id = "microsoft.azure.app-service"
+company = "microsoft"
+kind = "cloud"
+platform = "azure"
+service = "app-service"
+confidence = "high"
+mode = "passive"
+summary = "Read-only WEBSITE_SITE_NAME and WEBSITE_INSTANCE_ID are set by App Service (also Azure Functions)."
+when = [
+  { source = "env:WEBSITE_SITE_NAME", match = "present" },
+  { source = "env:WEBSITE_INSTANCE_ID", match = "present" },
+]
+references = ["https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings"]
+
+[[rules]]
+id = "microsoft.azure.container-apps"
+company = "microsoft"
+kind = "cloud"
+platform = "azure"
+service = "container-apps"
+confidence = "high"
+mode = "passive"
+summary = "CONTAINER_APP_NAME and CONTAINER_APP_REVISION are set by Azure Container Apps."
+when = [
+  { source = "env:CONTAINER_APP_NAME", match = "present" },
+  { source = "env:CONTAINER_APP_REVISION", match = "present" },
+]
+references = ["https://learn.microsoft.com/en-us/azure/container-apps/environment-variables"]
+
+[[rules]]
+id = "microsoft.github-actions.hosted-runner"
+company = "microsoft"
+kind = "cloud"
+platform = "github"
+service = "actions-hosted-runner"
+confidence = "high"
+mode = "passive"
+summary = "GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted. Self-hosted runners report 'self-hosted' and are not matched."
+when = [
+  { source = "env:GITHUB_ACTIONS", match = "equals", values = ["true"] },
+  { source = "env:RUNNER_ENVIRONMENT", match = "equals", values = ["github-hosted"] },
+]
+references = ["https://docs.github.com/en/actions/reference/workflows-and-actions/variables"]
+
+[[rules]]
+id = "microsoft.github-codespaces"
+company = "microsoft"
+kind = "cloud"
+platform = "github"
+service = "codespaces"
+confidence = "high"
+mode = "passive"
+summary = "CODESPACES=true inside a GitHub Codespace."
+when = [{ source = "env:CODESPACES", match = "equals", values = ["true"] }]
+references = ["https://docs.github.com/en/codespaces/developing-in-a-codespace/default-environment-variables-for-your-codespace"]
+
+[[rules]]
+id = "microsoft.azure-pipelines"
+company = "microsoft"
+kind = "cloud"
+platform = "azure"
+service = "azure-pipelines"
+confidence = "low"
+mode = "passive"
+summary = "TF_BUILD=True in Azure Pipelines. Low because self-hosted agents set it too."
+when = [{ source = "env:TF_BUILD", match = "equals", values = ["true"], case_insensitive = true }]
+references = ["https://learn.microsoft.com/en-us/azure/devops/pipelines/build/variables"]
+
+[[rules]]
+id = "microsoft.azure.imds"
+company = "microsoft"
+kind = "cloud"
+platform = "azure"
+service = "virtual-machines"
+confidence = "high"
+mode = "active"
+summary = "Azure Instance Metadata Service answers with a compute document containing azEnvironment."
+references = ["https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service"]
+[rules.http]
+method = "GET"
+url = "http://169.254.169.254/metadata/instance?api-version=2021-02-01"
+headers = { "Metadata" = "true" }
+expect_status = 200
+expect_body_contains = "\"azEnvironment\""
+
+# --- Oracle Cloud Infrastructure -------------------------------------------
+
+[[rules]]
+id = "oracle.oci.dmi-chassis-asset-tag"
+company = "oracle"
+kind = "cloud"
+platform = "oci"
+service = "compute"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS chassis asset tag is 'OracleCloud.com'. (Vendor 'Oracle Corporation' alone is NOT used: VirtualBox reports it.)"
+when = [{ source = "file:/sys/class/dmi/id/chassis_asset_tag", match = "equals", values = ["OracleCloud.com"] }]
+references = [
+  "https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify",
+  "https://github.com/systemd/systemd/blob/3c26737bd6e24ba7e2fbeccd992ce5449d3f2ebd/src/basic/virt.c",
+]
+
+[[rules]]
+id = "oracle.oci.dns-search"
+company = "oracle"
+kind = "cloud"
+platform = "oci"
+service = "compute"
+confidence = "high"
+mode = "passive"
+summary = "resolv.conf search list contains a VCN domain under oraclevcn.com."
+when = [{ source = "dns_search", match = "domain", values = ["oraclevcn.com"] }]
+references = ["https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/dns.htm"]
+
+[[rules]]
+id = "oracle.oci.imds"
+company = "oracle"
+kind = "cloud"
+platform = "oci"
+service = "compute"
+confidence = "high"
+mode = "active"
+summary = "OCI instance metadata service v2 answers to 'Authorization: Bearer Oracle' with an instance document."
+references = ["https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/gettingmetadata.htm"]
+[rules.http]
+method = "GET"
+url = "http://169.254.169.254/opc/v2/instance/"
+headers = { "Authorization" = "Bearer Oracle" }
+expect_status = 200
+expect_body_contains = "\"canonicalRegionName\""
+
+# --- IBM Cloud --------------------------------------------------------------
+
+[[rules]]
+id = "ibm.code-engine"
+company = "ibm"
+kind = "cloud"
+platform = "ibm-cloud"
+service = "code-engine"
+confidence = "high"
+mode = "passive"
+summary = "CE_APP and CE_SUBDOMAIN are injected by IBM Cloud Code Engine."
+when = [
+  { source = "env:CE_APP", match = "present" },
+  { source = "env:CE_SUBDOMAIN", match = "present" },
+]
+references = ["https://cloud.ibm.com/docs/codeengine?topic=codeengine-inside-env-vars"]
+
+# --- Apple ------------------------------------------------------------------
+
+[[rules]]
+id = "apple.xcode-cloud"
+company = "apple"
+kind = "cloud"
+platform = "apple"
+service = "xcode-cloud"
+confidence = "high"
+mode = "passive"
+summary = "CI_XCODE_CLOUD is set when Xcode Cloud runs a build."
+when = [{ source = "env:CI_XCODE_CLOUD", match = "present" }]
+references = ["https://developer.apple.com/documentation/xcode/environment-variable-reference"]
+
+# --- Other companies of similar size ---------------------------------------
+
+[[rules]]
+id = "alibaba.ecs.dmi-product-name"
+company = "alibaba"
+kind = "cloud"
+platform = "alibaba-cloud"
+service = "ecs"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS product name is 'Alibaba Cloud ECS'."
+when = [{ source = "file:/sys/class/dmi/id/product_name", match = "equals", values = ["Alibaba Cloud ECS"] }]
+references = [
+  "https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify",
+  "https://github.com/systemd/systemd/blob/3c26737bd6e24ba7e2fbeccd992ce5449d3f2ebd/src/basic/virt.c",
+]
+
+[[rules]]
+id = "alibaba.ecs.imds"
+company = "alibaba"
+kind = "cloud"
+platform = "alibaba-cloud"
+service = "ecs"
+confidence = "high"
+mode = "active"
+summary = "The ECS metadata service at 100.100.100.200 answers a plain GET (normal mode, the default) with an 'i-' instance id. Instances in token-only mode answer 403 and are left to the passive rules."
+references = ["https://www.alibabacloud.com/help/en/ecs/user-guide/view-instance-metadata"]
+[rules.http]
+method = "GET"
+url = "http://100.100.100.200/latest/meta-data/instance-id"
+expect_status = 200
+expect_body_prefix = "i-"
+
+[[rules]]
+id = "huawei.cloud.dmi-chassis-asset-tag"
+company = "huawei"
+kind = "cloud"
+platform = "huawei-cloud"
+service = "ecs"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS chassis asset tag is 'HUAWEICLOUD'."
+when = [{ source = "file:/sys/class/dmi/id/chassis_asset_tag", match = "equals", values = ["HUAWEICLOUD"] }]
+references = ["https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify"]
+
+[[rules]]
+id = "samsung.cloud.dmi-chassis-asset-tag"
+company = "samsung"
+kind = "cloud"
+platform = "samsung-cloud"
+service = "virtual-server"
+confidence = "high"
+mode = "passive"
+summary = "SMBIOS chassis asset tag is 'Samsung Cloud Platform'."
+when = [{ source = "file:/sys/class/dmi/id/chassis_asset_tag", match = "equals", values = ["Samsung Cloud Platform"] }]
+references = ["https://github.com/canonical/cloud-init/blob/99752e253cd7cba403e23866fff35841289bf131/tools/ds-identify"]
+
+[[rules]]
+id = "salesforce.heroku.dyno-metadata"
+company = "salesforce"
+kind = "cloud"
+platform = "heroku"
+service = "dyno"
+confidence = "medium"
+mode = "passive"
+summary = "HEROKU_DYNO_ID is set when the app enabled runtime dyno metadata (opt-in, so absence proves nothing)."
+when = [{ source = "env:HEROKU_DYNO_ID", match = "present" }]
+references = ["https://devcenter.heroku.com/articles/dyno-metadata"]
+
+# ---------------------------------------------------------------------------
+# Corporate rules taken from the companies' own published code. Each one is the
+# check the company itself uses to decide "this is one of our machines/networks".
+# References are pinned to exact commits; code-review threads explain intent.
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "google.corporate.gcert"
+company = "google"
+kind = "corporate"
+confidence = "high"
+mode = "passive"
+summary = "The gcert binary (Google's corp certificate tool) is on PATH. Google's own depot_tools uses exactly this test: 'This assumes that corp machine has gcert binary in known location.'"
+when = [{ source = "executable:gcert", match = "present" }]
+references = [
+  "https://chromium.googlesource.com/chromium/tools/depot_tools/+/d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc/autoninja.py#86",
+  "https://chromium.googlesource.com/chromium/tools/depot_tools/+/d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc/siso.py#488",
+  "https://chromium.googlesource.com/chromium/tools/depot_tools/+/d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc/build_telemetry.py#86",
+  "https://chromium-review.googlesource.com/c/chromium/tools/depot_tools/+/7201883",
+  "https://chromium-review.googlesource.com/c/chromium/tools/depot_tools/+/5035266",
+]
+
+[[rules]]
+id = "google.corporate.should-upload"
+company = "google"
+kind = "corporate"
+confidence = "high"
+mode = "active"
+summary = "https://cit-cli-metrics.appspot.com/should-upload answers 200 only from Google's corporate network ('/should-upload is only accessible from Google IPs'); elsewhere it answers 403 'You're not on corp.'"
+references = [
+  "https://chromium.googlesource.com/chromium/tools/depot_tools/+/d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc/metrics.py#78",
+  "https://chromium.googlesource.com/chromium/tools/depot_tools/+/d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc/metrics.README.md#7",
+  "https://chromium-review.googlesource.com/c/chromium/tools/depot_tools/+/4602127",
+]
+[rules.http]
+method = "GET"
+url = "https://cit-cli-metrics.appspot.com/should-upload"
+expect_status = 200
+
+[[rules]]
+id = "microsoft.corporate.userdnsdomain"
+company = "microsoft"
+kind = "corporate"
+confidence = "high"
+mode = "passive"
+summary = "Windows USERDNSDOMAIN is one of Microsoft's internal Active Directory domains, using the list Microsoft's own tools (Azure IoT Explorer, VS Code) check."
+when = [{ source = "env:USERDNSDOMAIN", match = "equals", case_insensitive = true, values = [
+  "redmond.corp.microsoft.com", "northamerica.corp.microsoft.com", "fareast.corp.microsoft.com",
+  "ntdev.corp.microsoft.com", "wingroup.corp.microsoft.com", "southpacific.corp.microsoft.com",
+  "wingroup.windeploy.ntdev.microsoft.com", "ddnet.microsoft.com", "europe.corp.microsoft.com",
+] }]
+references = [
+  "https://github.com/Azure/azure-iot-explorer/blob/0dd5ec5a28b4d8aca83739b3014fbed05799a450/src/app/shared/utils/utils.ts#L78",
+  "https://github.com/microsoft/vscode/blob/b542aea92f887a1f66185f425b484ed0ee8b1b62/src/vs/platform/telemetry/common/commonProperties.ts#L100",
+]
+
+[[rules]]
+id = "microsoft.corporate.ad-dns"
+company = "microsoft"
+kind = "corporate"
+confidence = "medium"
+mode = "active"
+summary = "One of Microsoft's internal Active Directory domains resolves. They exist only in Microsoft's internal DNS (NXDOMAIN on the public internet, verified 2026-12-07)."
+references = ["https://github.com/Azure/azure-iot-explorer/blob/0dd5ec5a28b4d8aca83739b3014fbed05799a450/src/app/shared/utils/utils.ts#L78"]
+[rules.dns]
+names = ["redmond.corp.microsoft.com", "northamerica.corp.microsoft.com", "europe.corp.microsoft.com", "fareast.corp.microsoft.com"]
+control = "bigtechdetector-control.corp.microsoft.com"
+
+[[rules]]
+id = "meta.corporate.fbwhoami"
+company = "meta"
+kind = "corporate"
+confidence = "high"
+mode = "passive"
+summary = "/etc/fbwhoami exists. Meta's own code treats it as the marker of a Meta machine ('Only error on FB machines')."
+when = [{ source = "path_exists:/etc/fbwhoami", match = "present" }]
+references = [
+  "https://github.com/meta/sapling/blob/4c57467d555de6c6e59d1535bd0e64e54855d1a2/eden/integration/lib/hgrepo.py#L169",
+  "https://github.com/meta/FAI-PEP/blob/30f458578a5b42d9618d62361d499ae5a17283cc/benchmarking/platforms/host/host_platform.py#L164",
+]
+
+[[rules]]
+id = "meta.corporate.interngraph"
+company = "meta"
+kind = "corporate"
+confidence = "medium"
+mode = "active"
+summary = "interngraph.intern.facebook.com, the internal endpoint Meta's EdenFS uses inside its network, answers over a certificate-verified TLS connection (it resolves to a private 10.x address)."
+references = ["https://github.com/meta/sapling/blob/ee6ee9758ff5c84ffc7773f57a47f6db32106a3f/eden/fs/cli_rs/edenfs-client/src/use_case/helpers.rs#L17"]
+[rules.http]
+method = "GET"
+url = "https://interngraph.intern.facebook.com/"
+
+[[rules]]
+id = "amazon.corporate.mwinit"
+company = "amazon"
+kind = "corporate"
+confidence = "medium"
+mode = "passive"
+summary = "The mwinit binary (Amazon's internal Midway SSO client) is on PATH. Amazon's Q Developer CLI checks for it to recognise internal users."
+when = [{ source = "executable:mwinit", match = "present" }]
+references = ["https://github.com/aws/amazon-q-developer-cli-autocomplete/blob/7ad7dbfff38d9a486b912ac8a741bc4159ddd3b3/crates/q_cli/src/cli/doctor/checks/midway.rs#L25"]
+
+[[rules]]
+id = "amazon.corporate.midway-cookie"
+company = "amazon"
+kind = "corporate"
+confidence = "medium"
+mode = "passive"
+summary = "~/.midway/cookie, the Midway SSO cookie jar written by mwinit, exists (only its existence is checked, never its contents)."
+when = [{ source = "path_exists:~/.midway/cookie", match = "present" }]
+references = ["https://github.com/aws/amazon-q-developer-cli-autocomplete/blob/fcd400331ddc29676a4358953111661f3bd7ee10/crates/fig_request/src/midway.rs#L167"]
+
+[[rules]]
+id = "apple.corporate.internal-variant"
+company = "apple"
+kind = "corporate"
+confidence = "high"
+mode = "passive"
+summary = "/System/Library/CoreServices/AppleInternalVariant.plist exists: the file Apple's libdarwin os_variant_has_internal_content() checks to recognise an Apple-internal OS install."
+when = [{ source = "path_exists:/System/Library/CoreServices/AppleInternalVariant.plist", match = "present" }]
+references = ["https://github.com/apple-oss-distributions/Libc/blob/63976b830a836a22649b806fe62e8614fe3e5555/libdarwin/variant.c#L84"]
+
+[[rules]]
+id = "oracle.corporate.proxy-dns"
+company = "oracle"
+kind = "corporate"
+confidence = "medium"
+mode = "active"
+summary = "www-proxy.us.oracle.com, Oracle's internal HTTP proxy used in Oracle's own scripts, resolves. It does not exist in public DNS (verified 2026-12-07)."
+references = ["https://github.com/oracle/oci-utils/blob/e4be62cec9de280414f52ef44048cb22e17c8d8c/tools/provisioning/gen_instance/gen_scripts/initial_config.sh#L20"]
+[rules.dns]
+names = ["www-proxy.us.oracle.com"]
+control = "bigtechdetector-control.us.oracle.com"
+
+[[rules]]
+id = "nvidia.corporate.gitlab-dns"
+company = "nvidia"
+kind = "corporate"
+confidence = "medium"
+mode = "active"
+summary = "gitlab-master.nvidia.com, NVIDIA's internal GitLab referenced in NVIDIA's own repositories, resolves. It does not exist in public DNS (verified 2026-12-07)."
+references = ["https://github.com/NVIDIA/NemoClaw/blob/b7261ff7cc73c76a15deb3e95291c24b1624534e/docs/AGENTS.md#L45"]
+[rules.dns]
+names = ["gitlab-master.nvidia.com"]
+control = "bigtechdetector-control.nvidia.com"
+
+[[rules]]
+id = "anthropic.corporate.tailnet-dns"
+company = "anthropic"
+kind = "corporate"
+confidence = "medium"
+mode = "active"
+summary = "kcprr.ant.dev, the health endpoint Anthropic's Tailscale troubleshooting extension uses to test internal connectivity, resolves. It does not exist in public DNS (verified 2026-12-07)."
+references = ["https://github.com/anthropics/tailscale-hint-extension/blob/26792938174ebe619cbd9fab17560f52baaae403/hint.js#L62"]
+[rules.dns]
+names = ["kcprr.ant.dev"]
+control = "bigtechdetector-control.ant.dev"
+
+# ---------------------------------------------------------------------------
+# Corporate rules: the machine belongs to (or is on the network of) the
+# company itself, i.e. an employee or internal workload.
+#
+# Each [[corporate]] entry is expanded by tools/gen.py into one rule per
+# signal below (ids: <company>.corporate.<signal>), so implementations only
+# ever see flat rules:
+#
+#   dns-search  source=dns_search         confidence=medium
+#   krb5-realm  source=krb5_realm         confidence=medium
+#   hostname    source=hostname           confidence=medium
+#   git-email   source=git_email_domain   confidence=low (off by default)
+#
+# `domains` are registrable domains the company publishes its own homepage
+# on. Matching is DNS-label aware: "x.com" matches "corp.x.com" but never
+# "box.com". Cloud customer domains (google.internal, internal.cloudapp.net,
+# compute.internal, oraclevcn.com) are deliberately disjoint from these.
+# ---------------------------------------------------------------------------
+
+[corporate_signals.dns-search]
+source = "dns_search"
+confidence = "medium"
+summary = "resolv.conf search/domain list contains a domain of {company}, as set by its corporate DHCP/VPN."
+references = ["https://man7.org/linux/man-pages/man5/resolv.conf.5.html"]
+
+[corporate_signals.krb5-realm]
+source = "krb5_realm"
+confidence = "medium"
+summary = "Kerberos default_realm in /etc/krb5.conf is under a domain of {company}."
+references = ["https://web.mit.edu/kerberos/krb5-latest/doc/admin/conf_files/krb5_conf.html"]
+
+[corporate_signals.hostname]
+source = "hostname"
+confidence = "medium"
+summary = "The host name is fully qualified under a domain of {company}."
+references = ["https://man7.org/linux/man-pages/man2/gethostname.2.html"]
+
+[corporate_signals.git-email]
+source = "git_email_domain"
+confidence = "low"
+summary = "Global git user.email is at a domain of {company} (only the domain is ever reported)."
+references = ["https://git-scm.com/docs/git-config"]
+
+[[corporate]]
+company = "google"
+domains = ["google.com", "googler.com", "googlers.com"]
+references = ["https://about.google/", "https://chromium.googlesource.com/chromium/tools/depot_tools/+/d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc/infra_lib/telemetry/__init__.py#37"]
+
+[[corporate]]
+company = "microsoft"
+domains = ["microsoft.com"]
+references = ["https://www.microsoft.com/"]
+
+[[corporate]]
+company = "amazon"
+domains = ["amazon.com"]
+references = ["https://www.amazon.com/"]
+
+[[corporate]]
+company = "openai"
+domains = ["openai.com", "openai.org"]
+references = ["https://openai.com/", "https://github.com/openai/codex/blob/9cce575134198f863fd4ef1bc4335b039f4e8e45/codex-rs/http-client/src/openai_endpoints.rs#L22"]
+
+[[corporate]]
+company = "anthropic"
+domains = ["anthropic.com", "ant.dev"]
+references = ["https://www.anthropic.com/", "https://github.com/anthropics/tailscale-hint-extension/blob/26792938174ebe619cbd9fab17560f52baaae403/hint.js#L62"]
+
+[[corporate]]
+company = "palantir"
+domains = ["palantir.com"]
+references = ["https://www.palantir.com/"]
+
+[[corporate]]
+company = "meta"
+domains = ["meta.com", "fb.com", "facebook.com"]
+references = ["https://www.meta.com/", "https://www.facebook.com/"]
+
+[[corporate]]
+company = "ibm"
+domains = ["ibm.com"]
+references = ["https://www.ibm.com/"]
+
+[[corporate]]
+company = "oracle"
+domains = ["oracle.com"]
+references = ["https://www.oracle.com/"]
+
+[[corporate]]
+company = "apple"
+domains = ["apple.com"]
+references = ["https://www.apple.com/"]
+
+[[corporate]]
+company = "spacex"
+domains = ["spacex.com"]
+references = ["https://www.spacex.com/"]
+
+[[corporate]]
+company = "tesla"
+domains = ["tesla.com"]
+references = ["https://www.tesla.com/"]
+
+[[corporate]]
+company = "x"
+domains = ["x.com", "twitter.com", "twttr.net"]
+references = ["https://x.com/", "https://github.com/twitter/the-algorithm/blob/ef4c5eb65e6e04fac4f0e1fa8bbeff56b75c1f98/ann/src/main/scala/com/twitter/ann/dataflow/offline/ANNIndexBuilderBeamJob.scala#L79"]
+
+[[corporate]]
+company = "netflix"
+domains = ["netflix.com"]
+references = ["https://www.netflix.com/"]
+
+[[corporate]]
+company = "nvidia"
+domains = ["nvidia.com"]
+references = ["https://www.nvidia.com/"]
+
+[[corporate]]
+company = "alibaba"
+domains = ["alibaba-inc.com"]
+references = ["https://www.alibabagroup.com/"]
+
+[[corporate]]
+company = "salesforce"
+domains = ["salesforce.com"]
+references = ["https://www.salesforce.com/"]
+
+[[corporate]]
+company = "bytedance"
+domains = ["bytedance.com"]
+references = ["https://www.bytedance.com/"]
+
+[[corporate]]
+company = "tencent"
+domains = ["tencent.com"]
+references = ["https://www.tencent.com/"]
+
+[[corporate]]
+company = "samsung"
+domains = ["samsung.com"]
+references = ["https://www.samsung.com/"]
+
+[[corporate]]
+company = "huawei"
+domains = ["huawei.com"]
+references = ["https://www.huawei.com/"]
