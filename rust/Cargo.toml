@@ -1,0 +1,26 @@
+[package]
+name = "bigtechdetector"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.71"
+license = "MIT"
+description = "Detect whether code runs on a Big Tech machine (Google, Microsoft, Amazon, Meta, Apple, ...), as an employee or as a public-cloud customer. Every rule cites its public sources."
+repository = "https://github.com/OWNER/detect-big-tech"
+readme = "README.md"
+keywords = ["detection", "cloud", "telemetry", "compliance", "environment"]
+categories = ["os", "network-programming"]
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE"]
+
+[features]
+default = ["active"]
+# Active probes (DNS lookups and HTTP(S) GETs). Without it the crate has no dependencies and
+# cannot touch the network at all.
+active = ["dep:rustls", "dep:rustls-native-certs"]
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
+
+[dev-dependencies]
+rcgen = "0.14.7"
+serde_json = "1"

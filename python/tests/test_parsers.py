@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from bigtechdetector._engine import (
@@ -107,6 +110,22 @@ class TestMatchers:
 
     def test_ascii_only_case_folding(self):
         # Unicode-aware lowering would turn the Kelvin sign into "k"; the spec forbids that.
-        assert _ascii_lower("K") == "K"
+        assert _ascii_lower("\u212a") == "\u212a"
         assert _ascii_lower("ÄBC") == "Äbc"
-        assert _matcher("equals", True)("K", "k") is False
+        assert _matcher("equals", True)("\u212a", "k") is False
+
+
+VECTORS = json.loads((Path(__file__).resolve().parents[2] / "spec" / "parsers.json").read_text(encoding="utf-8"))
+PARSERS = {"resolv_conf": parse_resolv_conf, "krb5_default_realm": parse_krb5_default_realm,
+           "git_user_email": parse_git_user_email, "email_domain": _email_domain}
+
+
+@pytest.mark.parametrize("kind,text,expected", [(k, t, e) for k in PARSERS for t, e in VECTORS[k]])
+def test_shared_parser_vectors(kind, text, expected):
+    assert PARSERS[kind](text) == expected
+
+
+@pytest.mark.parametrize("match,ci,value,pattern,expected", VECTORS["match"])
+def test_shared_matcher_vectors(match, ci, value, pattern, expected):
+    ci = ci or match == "domain"
+    assert _matcher(match, ci)(value, _ascii_lower(pattern) if ci else pattern) is expected

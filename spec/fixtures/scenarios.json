@@ -1006,6 +1006,50 @@
         "is_public_cloud": false,
         "rule_ids": []
       }
+    },
+    {
+      "name": "TRAP: a Kelvin sign (U+212A) is not a 'k': case folding is ASCII-only, so this is not facebook.com",
+      "env": {},
+      "files": {
+        "/etc/resolv.conf": "search corp.facebooK.com\n"
+      },
+      "hostname": "dev.facebooK.com",
+      "expect": {
+        "company": null,
+        "is_public_cloud": false,
+        "rule_ids": []
+      }
+    },
+    {
+      "name": "TRAP: Unicode spaces and line separators split nothing: 'corp.google.com x x' is one odd token",
+      "env": {},
+      "files": {
+        "/etc/resolv.conf": "search corp.google.com x x\n"
+      },
+      "hostname": null,
+      "expect": {
+        "company": null,
+        "is_public_cloud": false,
+        "rule_ids": []
+      }
+    },
+    {
+      "name": "ASCII whitespace of every kind separates resolv.conf tokens",
+      "env": {},
+      "files": {
+        "/etc/resolv.conf": "\fsearch\u000bexample.org\tcorp.google.com\r\n"
+      },
+      "hostname": null,
+      "expect": {
+        "company": "google",
+        "is_public_cloud": false,
+        "rule_ids": [
+          "google.corporate.dns-search"
+        ],
+        "evidence": {
+          "google.corporate.dns-search": "dns_search domain 'google.com'"
+        }
+      }
     }
   ]
 }

@@ -10,7 +10,10 @@ from ._rules import COMPANIES, RULES
 
 MAX_READ = 64 * 1024
 CONFIDENCE_ORDER = {"low": 0, "medium": 1, "high": 2}
-_TRIM = " \t\r\n\v\f\x00"
+# Whitespace is ASCII only (spec §3): str.strip()/split()/splitlines() would also treat Unicode
+# spaces and line separators as whitespace, which other languages do differently.
+_WS = " \t\n\r\v\f"
+_TRIM = _WS + "\x00"
 
 
 # --------------------------------------------------------------------------- environment
@@ -152,13 +155,25 @@ def _is_comment(line: str) -> bool:
     return line.startswith("#") or line.startswith(";")
 
 
+def _lines(text: str) -> List[str]:
+    """Lines split on \\n only, each stripped of ASCII whitespace."""
+    return [line.strip(_WS) for line in text.split("\n")]
+
+
+_TO_SPACE = {ord(c): " " for c in _WS}
+
+
+def _fields(line: str) -> List[str]:
+    """Split on runs of ASCII whitespace."""
+    return [f for f in line.translate(_TO_SPACE).split(" ") if f]
+
+
 def parse_resolv_conf(text: str) -> List[str]:
     out: List[str] = []
-    for raw in text.splitlines():
-        line = raw.strip()
+    for line in _lines(text):
         if not line or _is_comment(line):
             continue
-        tokens = line.split()
+        tokens = _fields(line)
         if tokens[0] in ("search", "domain"):
             out.extend(d for d in (_norm_domain(t) for t in tokens[1:]) if d)
     return out
@@ -167,18 +182,17 @@ def parse_resolv_conf(text: str) -> List[str]:
 def parse_krb5_default_realm(text: str) -> Optional[str]:
     section = None
     realm = None
-    for raw in text.splitlines():
-        line = raw.strip()
+    for line in _lines(text):
         if not line or _is_comment(line):
             continue
         if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
+            section = line[1:-1].strip(_WS)
             continue
         if section != "libdefaults" or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        if key.strip() == "default_realm":
-            value = value.strip()
+        if key.strip(_WS) == "default_realm":
+            value = value.strip(_WS)
             if value and realm is None:  # krb5 uses the first definition
                 realm = value
     return realm
@@ -187,8 +201,7 @@ def parse_krb5_default_realm(text: str) -> Optional[str]:
 def parse_git_user_email(text: str) -> Optional[str]:
     section = None
     email = None
-    for raw in text.splitlines():
-        line = raw.strip()
+    for line in _lines(text):
         if not line or _is_comment(line):
             continue
         if line.startswith("["):
@@ -196,21 +209,21 @@ def parse_git_user_email(text: str) -> Optional[str]:
             if end < 0:
                 section = None
                 continue
-            header = line[1:end].strip()
+            header = line[1:end].strip(_WS)
             # [user] or [user "sub"]: only the plain [user] section holds user.email.
             section = _ascii_lower(header) if '"' not in header and " " not in header else None
-            line = line[end + 1:].strip()
+            line = line[end + 1:].strip(_WS)
             if not line or _is_comment(line):
                 continue
         if section != "user" or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        if _ascii_lower(key.strip()) != "email":
+        if _ascii_lower(key.strip(_WS)) != "email":
             continue
-        value = value.strip()
+        value = value.strip(_WS)
         if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
             value = value[1:-1]
-        email = value.strip()  # later definitions override earlier ones
+        email = value.strip(_WS)  # later definitions override earlier ones
     return email
 
 
@@ -372,13 +385,6 @@ class Match:
     def company_name(self) -> str:
         return COMPANIES[self.company]["name"]
 
-    def to_dict(self) -> dict:
-        return {
-            "rule_id": self.rule_id, "company": self.company, "kind": self.kind,
-            "platform": self.platform, "service": self.service, "confidence": self.confidence,
-            "evidence": self.evidence, "references": list(self.references),
-        }
-
 
 @dataclass(frozen=True)
 class Detection:
@@ -420,12 +426,6 @@ class Detection:
         if not self.matches:
             return "not big tech"
         return f"{self.company} (public cloud)" if self.is_public_cloud else str(self.company)
-
-    def to_dict(self) -> dict:
-        return {
-            "is_big_tech": self.is_big_tech, "company": self.company, "is_public_cloud": self.is_public_cloud,
-            "mode": self.mode, "matches": [m.to_dict() for m in self.matches],
-        }
 
 
 # --------------------------------------------------------------------------- detect

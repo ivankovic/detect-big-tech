@@ -1,7 +1,8 @@
 # Multi-language plan
 
-Status: **Python reference implementation done** (passive + active, 1,288 tests).
-Rust, Go, C++, Java and TypeScript/JavaScript follow the plan below.
+Status: **Python, Go and Rust done** (passive + active), all three passing the same 482
+conformance cases and shared parser vectors, cross-checked by a differential fuzzer and a
+syscall-level guarantee check. C++, Java and TypeScript/JavaScript follow the plan below.
 
 ## 1. Architecture: one spec, many small engines
 
@@ -14,7 +15,7 @@ spec/rules.toml ──tools/gen.py──► spec/rules.generated.json ──per-
 
 * **Rules are data, never code.** Every detection step lives once, in `spec/rules.toml`, with
   its citations. Adding a signal never touches a language implementation.
-* **Engines are tiny and dependency-free.** Each language implements the same ~400 lines:
+* **Engines are tiny and (passively) dependency-free.** Each language implements the same ~400 lines:
   sources (§3 of the spec), matchers (§4), evidence (§5), result (§6), probes (§7).
 * **Rules are compiled in, not loaded.** Codegen turns `rules.generated.json` into a constant
   table in each language, so detection does no parsing at runtime and needs no data files.
@@ -24,14 +25,15 @@ spec/rules.toml ──tools/gen.py──► spec/rules.generated.json ──per-
 
 ### Codegen
 
-`tools/gen.py` already emits the Python table. Per language, add one renderer to it (the
-generator stays a single stdlib-only script, so no language needs another's toolchain):
+`tools/gen.py` has one renderer per language (the generator stays a single stdlib-only
+script, so no language needs another's toolchain). Generated code is already formatted
+(gofmt-clean; `rustfmt_skip` for Rust), so formatters never fight the generator:
 
 | Language | Generated file |
 |---|---|
 | Python | `python/src/bigtechdetector/_rules.py` ✅ |
-| Rust | `rust/src/rules.rs` (`pub static RULES: &[Rule]`, all `&'static str`) |
-| Go | `go/rules_gen.go` (`var rules = [...]rule{...}`) |
+| Rust | `rust/src/rules.rs` (`pub static RULES: &[Rule]`, all `&'static str`) ✅ |
+| Go | `go/rules_gen.go` (`var rules = []Rule{...}`) ✅ |
 | C++ | `cpp/src/rules.inc` (`constexpr` arrays of `std::string_view`) |
 | Java | `java/src/main/java/.../Rules.java` (`static final Rule[]`) |
 | TS/JS | `js/src/rules.ts` (`export const RULES = [...] as const`) |
@@ -43,31 +45,34 @@ The pseudocode `import bigtechdetector; where = bigtechdetector.detect()` maps t
 | Language | Default (passive, own machines only) | With public cloud / active probes | Package |
 |---|---|---|---|
 | Python ✅ | `bigtechdetector.detect()` | `detect(public_cloud=True, active=True)` | PyPI `bigtechdetector`, ≥3.9 |
-| Rust | `bigtechdetector::detect()` | `detect_with(Options { public_cloud: true, active: true, ..Default::default() })`; probes behind cargo feature `active` | crates.io `bigtechdetector`, MSRV 1.70 |
-| Go | `bigtechdetector.Detect()` | `bigtechdetector.DetectWith(bigtechdetector.Options{PublicCloud: true, Active: true})` | `github.com/OWNER/detect-big-tech/go`, Go ≥1.21 |
+| Rust ✅ | `bigtechdetector::detect()` | `detect_with(&Options { public_cloud: true, active: true, ..Default::default() })`; probes behind cargo feature `active` (default) | crates.io `bigtechdetector`, MSRV 1.71 |
+| Go ✅ | `bigtechdetector.Detect()` | `bigtechdetector.DetectWith(bigtechdetector.Options{PublicCloud: true, Active: true})` | `github.com/OWNER/detect-big-tech/go`, Go ≥1.21 |
 | C++ | `bigtechdetector::detect()` | `bigtechdetector::detect({.public_cloud = true, .active = true})` | CMake target `bigtechdetector::bigtechdetector`; vcpkg + Conan; C++17 |
 | Java | `BigTechDetector.detect()` | `BigTechDetector.detect(Options.builder().publicCloud(true).active(true).build())` | Maven `io.github.OWNER:bigtechdetector`, Java ≥11, JPMS module |
 | TS / JS | `detect()` (synchronous) | `detect({ publicCloud: true })`; `await detectActive({ publicCloud: true })` (returns a `Promise`) | npm `bigtechdetector`, Node ≥18 / Deno / Bun; ESM + CJS + `.d.ts` |
 
 `public_cloud` defaults to false everywhere. Every result exposes the same fields with
 idiomatic names: `company`, `isPublicCloud`, `isBigTech`, `matches` (each with `ruleId`,
-`company`, `kind`, `platform`, `service`, `confidence`, `evidence`, `references`), `mode`, and a
-JSON form identical to Python's `to_dict()`. Every language also exports its `FakeEnvironment` equivalent so
+`company`, `kind`, `platform`, `service`, `confidence`, `evidence`, `references`) and `mode`.
+The project is a library only: no command-line tools and no serialization format; callers
+encode results however their telemetry needs. Every language also exports its `FakeEnvironment` equivalent so
 users can unit-test their own code paths ("what does my app do on AWS?").
 
 ### Language notes
 
-* **Rust**: `std` only. Files via `std::fs::File` + `take(65536)`; hostname via `libc::gethostname`
-  is the one exception, so use `nix`-free raw `extern "C"` on Unix and `GetComputerNameExW` on
-  Windows. Active probes use `std::net::TcpStream::connect_timeout` and hand-written HTTP/1.1
-  (the endpoints are plain-HTTP IP literals), run on scoped threads. `#![forbid(unsafe_code)]`
-  except the tiny hostname shim.
-* **Go**: stdlib only. Active probes use an `http.Client` whose `Transport.Proxy` is `nil`
-  (Go's default honours `HTTP_PROXY`, which must never happen) and `DisableKeepAlives`.
-  Goroutines + `context.WithTimeout`.
+* **Rust** ✅: passive detection is `std` only. Files via `std::fs::File` + `take(65536)`;
+  `gethostname`/`access` (Unix) and `GetComputerNameExW` (Windows) are raw `extern` calls in
+  `sys.rs`, the only `unsafe` code (`#![deny(unsafe_code)]` elsewhere). Active probes use
+  `TcpStream::connect_timeout` and a hand-written HTTP/1.1 GET client; HTTPS (the corporate
+  probes) needs TLS, which `std` lacks, so the `active` feature adds rustls with the system
+  trust store (`rustls-native-certs`, `ring` provider). `default-features = false` gives zero
+  dependencies and no networking code. Probes run on detached threads under the deadline.
+* **Go** ✅: stdlib only. Active probes use an `http.Client` whose `Transport.Proxy` is `nil`
+  (Go's default honours `HTTP_PROXY`, which must never happen), `DisableKeepAlives`,
+  `DisableCompression`, no User-Agent and no redirects. Goroutines and a deadline timer.
 * **C++**: no dependencies. POSIX `open`/`read`; Win32 `CreateFileW`. Active probes use
   non-blocking sockets + `poll`/`WSAPoll` for the timeout and `std::thread` for concurrency.
-  Also ship a C ABI (`btd_detect_json(char *buf, size_t len)`) so C, Swift, Zig, Ruby FFI etc.
+  Also ship a C ABI (`btd_detect(const btd_options *, btd_result *)`, plain structs) so C, Swift, Zig, Ruby FFI etc.
   can use it.
 * **Java**: `java.net.http.HttpClient` with `ProxySelector.of(null)`/`NO_PROXY` semantics,
   `connectTimeout`, `sendAsync` for concurrency. No reflection; works with GraalVM
@@ -142,24 +147,25 @@ lookups (DNS leaves the machine, so it is a network signal); reverse DNS of the 
 | Layer | What | Where |
 |---|---|---|
 | Spec validation | Schema, enums, unique ids, every rule cited with https URLs, cloud probes only to IP-literal link-local hosts, corporate probes only HTTPS or DNS-with-control, code citations pinned to commits, cloud vs. corporate domains disjoint | `tools/gen.py`, `python/tests/test_spec.py` |
-| Shared conformance | 34 hand-written realistic machines and false-positive traps + 427 generated per-rule cases (positive, near miss per condition, missing condition, below confidence floor, public-cloud rule silent without `public_cloud`; active: refused or TLS failure / wrong status / wrong body / not probed in passive mode; DNS: any listed name / NXDOMAIN / resolver hijack caught by the control name) | `spec/fixtures/`; run by **every** language |
+| Shared conformance | 45 hand-written realistic machines and false-positive traps + 437 generated per-rule cases (positive, near miss per condition, missing condition, below confidence floor, public-cloud rule silent without `public_cloud`; active: refused or TLS failure / wrong status / wrong body / not probed in passive mode; DNS: any listed name / NXDOMAIN / resolver hijack caught by the control name) | `spec/fixtures/`; run by **every** language |
 | Coverage gate | Every rule must fire in ≥1 case and have ≥1 negative case | `test_spec.py` (port to each language) |
-| Parser units | resolv.conf, krb5.conf, git config edge cases; domain-boundary matcher; ASCII-only case folding | per language |
-| Passive guarantees | On the real CI machine: no socket/DNS calls, no file writes, no subprocesses, only the documented files, each read once; networking modules not even loaded | Python: monkeypatch sandbox ✅. Others: **`strace -f -e trace=%network,%process,openat` over each language's example CLI in CI**, asserting no `socket`/`connect`, no `execve` after start, and only `O_RDONLY` opens of the documented paths. One script checks all six languages identically. |
+| Parser units | resolv.conf, krb5.conf, git config edge cases; domain-boundary matcher; ASCII-only case folding and ASCII-only whitespace | shared vectors in `spec/parsers.json`, run by every language ✅ |
+| Passive guarantees | On the real CI machine: no socket/DNS calls, no file writes, no subprocesses, only the documented files; networking modules not even loaded | Python: monkeypatch sandbox ✅. Every language: `tools/strace_check.py` runs each language's small selfcheck program (not shipped; it calls `detect()`) under `strace -ff` and fails on any network system call, any open for writing, any create/remove/rename, or any `execve` after start ✅ (it flags active mode and a shell writing a file, so it is known to bite). Fake-environment tests check only documented paths are read ✅ |
 | Active probe client | Real HTTP against a local server: headers, GET-only probes, timeouts, refused ports, body cap, proxy env vars ignored, probes concurrent; HTTPS uses a verifying TLS context and rejects a non-TLS peer; real DNS for `localhost` and `.invalid`; a hung resolver cannot exceed the deadline | per language |
 | Fuzzing | Random hostile files, hostnames, env and HTTP responses never raise | Python seeded fuzz ✅; `cargo fuzz`, `go test -fuzz`, Jazzer (Java), libFuzzer (C++) on the parsers |
-| Cross-language differential | All CLIs run on the same CI machine; their `--json` outputs must be byte-identical | CI matrix job |
+| Cross-language differential | `tools/differential.py`: random environments built from the rules' patterns and mangled (case, Unicode lookalikes and spaces, NUL, trailing dots, noise lines), random options and fake HTTP/DNS answers; every language's full result must be identical (50,000 cases in CI) ✅. On every CI runner the Python, Go and Rust selfcheck programs must also print the same result ✅ | CI |
 | Real platforms | GitHub-hosted runners are Azure VMs, so every CI run is a live Azure + GitHub Actions detection test. Optional scheduled jobs on GCP / AWS / OCI free tiers via OIDC verify passive and active rules on real metadata services. | `.github/workflows/` |
 | Mutation testing | `mutmut` / `cargo-mutants` / PIT monthly; surviving mutants become test cases | scheduled |
-| Performance budgets | Passive `detect()` < 50 µs (Rust, Go, C++, Java warm) and < 200 µs (Python, Node) on a warm cache. Python measures ~60 µs today. Benchmarks: criterion, `go test -bench`, JMH, Google Benchmark, tinybench | per language, CI fails on budget breach |
+| Performance budgets | Passive `detect()` < 50 µs (Rust, Go, C++, Java warm) and < 200 µs (Python, Node) on a warm cache. Python measures ~65 µs and Go ~22 µs on a real Linux machine. Benchmarks: criterion, `go test -bench`, JMH, Google Benchmark, tinybench | per language, CI fails on budget breach |
 | Citations | Weekly link check; a failing URL opens an issue and the rule is re-verified, not just re-linked | `tools/check_links.py`, `links.yml` |
 
 ## 6. Milestones
 
 1. **M0, foundation** ✅: spec, semantics, generator, conformance fixtures, Python reference,
    CI, link checking.
-2. **M1, Go and Rust**: the two easiest dependency-free ports; add the strace harness and the
-   cross-language differential job. Exit: all conformance cases pass, budgets met.
+2. **M1, Go and Rust** ✅: both ports, the strace harness, the shared parser vectors and the
+   cross-language differential fuzzer. Open: publishing (needs the GitHub owner), fuzzing the
+   Go and Rust parsers natively.
 3. **M2, TypeScript/JavaScript and Java**: npm (ESM + CJS + browser stub) and Maven Central.
 4. **M3, C++ and the C ABI**: CMake, vcpkg and Conan recipes; Windows/macOS/Linux matrix.
 5. **M4, Windows and macOS sources** (§3) across all languages, with new fixture fields
@@ -180,6 +186,3 @@ lookups (DNS leaves the machine, so it is a network signal); reverse DNS of the 
   a personal file. Keep it, or drop it entirely?
 * **Company grouping**: SpaceX, Tesla and X are separate ids today. Should there be a group id
   for the user's "SpaceX/Tesla/Twitter/X" category as well?
-* **Corporate active probes are public knowledge.** The endpoints come from the companies'
-  own repositories, but a library probing them from many machines is visible to those
-  companies and to DNS resolvers. Keep them in `active`, or move them behind a separate flag?

@@ -3,3 +3,5 @@ spec/rules.generated.json linguist-generated=true
 spec/fixtures/generated/** linguist-generated=true
 python/src/bigtechdetector/_rules.py linguist-generated=true
 docs/rules.md linguist-generated=true
+go/rules_gen.go linguist-generated=true
+rust/src/rules.rs linguist-generated=true

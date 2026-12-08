@@ -60,7 +60,11 @@ references. Implementations only ever see the expanded, flat rule list.
 
 ## 3. Sources
 
-A condition reads one *source*, which yields zero or more string values.
+A condition reads one *source*, which yields zero or more string values. Text is parsed
+line by line, splitting on `\n` only, and *whitespace* always means ASCII whitespace (space,
+`\t`, `\n`, `\r`, `\v`, `\f`), never Unicode spaces or line separators, so every language
+agrees. The shared vectors in [`spec/parsers.json`](../spec/parsers.json) pin the parsers and
+matchers down, and every implementation runs them.
 
 | Source | Values |
 |---|---|
@@ -133,7 +137,7 @@ method = "GET", url, headers?  the request (GET only: probes never change state)
 expect_status?                 required response status; if absent (HTTPS only), any
                                HTTP response over a verified TLS connection matches
 expect_header?   {name,value}  response header (name case-insensitive, value exact)
-expect_body_prefix?            body (UTF-8, leading/trailing whitespace trimmed) starts with
+expect_body_prefix?            body (UTF-8, leading/trailing ASCII whitespace trimmed) starts with
 expect_body_contains?          body contains
 ```
 

@@ -1,23 +1,17 @@
 from __future__ import annotations
 
-import json
-import os
-import subprocess
-import sys
 import timeit
 
 import pytest
 
 import bigtechdetector
 from bigtechdetector import COMPANIES, RULES, Detection, FakeEnvironment, detect
-from bigtechdetector.__main__ import main
 
 
 def test_simplest_usage():
     where = bigtechdetector.detect()
     assert isinstance(where, Detection)
     str(where)
-    json.dumps(where.to_dict())
 
 
 def test_result_shape():
@@ -26,10 +20,8 @@ def test_result_shape():
     assert r and r.is_big_tech
     assert r.company == "microsoft" and r.is_public_cloud is True
     assert str(r) == "microsoft (public cloud)"
-    d = r.to_dict()
-    assert d["matches"][0]["references"][0].startswith("https://")
-    assert d["company"] == "microsoft" and d["is_public_cloud"] is True
     m = r.matches[0]
+    assert m.references[0].startswith("https://") and [x.kind for x in r.matches] == ["cloud", "corporate"] and m.evidence
     assert m.company_name.startswith("Microsoft")
 
 
@@ -76,7 +68,7 @@ def test_evidence_never_contains_raw_values():
     )
     r = detect(environment=env, public_cloud=True, min_confidence="low")
     assert len(r.matches) == 2
-    assert secret not in json.dumps(r.to_dict())
+    assert secret not in repr(r) and all(secret not in m.evidence for m in r.matches)
 
 
 def test_exports():
@@ -85,26 +77,6 @@ def test_exports():
     required = {"google", "microsoft", "amazon", "openai", "anthropic", "palantir", "meta", "ibm", "oracle",
                 "apple", "spacex", "tesla", "x"}
     assert required <= set(COMPANIES)
-
-
-def test_cli_text(capsys):
-    code = main([])
-    out = capsys.readouterr().out
-    assert code in (0, 1) and out
-
-
-def test_cli_json(capsys):
-    main(["--json", "--min-confidence", "high"])
-    d = json.loads(capsys.readouterr().out)
-    assert set(d) >= {"is_big_tech", "company", "is_public_cloud", "matches", "mode"}
-
-
-def test_module_entry_point():
-    env = {k: v for k, v in os.environ.items()}
-    env["PYTHONPATH"] = os.pathsep.join(sys.path)
-    proc = subprocess.run([sys.executable, "-m", "bigtechdetector", "--json"], capture_output=True, text=True, env=env)
-    assert proc.returncode in (0, 1), proc.stderr
-    json.loads(proc.stdout)
 
 
 # --------------------------------------------------------------------------- performance budget

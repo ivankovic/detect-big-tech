@@ -17,6 +17,7 @@ import time
 from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 MAX_BODY = 64 * 1024
+_WS = " \t\n\r\v\f"  # ASCII whitespace only, as everywhere in the spec
 
 
 class Response(NamedTuple):
@@ -116,10 +117,10 @@ def run_http_probe(spec: Mapping, transport: Transport, timeout: float) -> Optio
     eh = spec.get("expect_header")
     if eh:
         got = {k.lower(): v for k, v in r.headers.items()}.get(eh["name"].lower())
-        if got is None or got.strip() != eh["value"]:
+        if got is None or got.strip(_WS) != eh["value"]:
             return None
     prefix = spec.get("expect_body_prefix")
-    if prefix and not r.body.strip().startswith(prefix):
+    if prefix and not r.body.strip(_WS).startswith(prefix):
         return None
     contains = spec.get("expect_body_contains")
     if contains and contains not in r.body:

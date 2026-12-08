@@ -8,7 +8,7 @@ import pytest
 from bigtechdetector import FakeEnvironment, Response, detect
 from bigtechdetector._engine import parse_git_user_email, parse_krb5_default_realm, parse_resolv_conf
 
-ALPHABET = "abcxyz.-_@[]=\"#; \t\r\n\x00éK�GOOGLE.com"
+ALPHABET = "abcxyz.-_@[]=\"#; \t\r\n\x00é\u212a�GOOGLE.com"
 SEEDS = range(300)
 
 

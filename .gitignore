@@ -25,6 +25,9 @@ htmlcov/
 .nox/
 .hypothesis/
 
+# Build output (make strace)
+.build/
+
 # Rust
 target/
 

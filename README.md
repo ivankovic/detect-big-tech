@@ -1,6 +1,5 @@
 # Big Tech Detector
 
-
 Quickly check if your code is being run on Big Tech machines.
 
 Why?
@@ -33,6 +32,11 @@ where = bigtechdetector.detect(public_cloud=True)
 where.company                         # 'amazon'
 where.is_public_cloud                 # True
 ```
+
+Available in Python, Go and Rust.
+
+**[How to use it in each language](docs/usage.md)**: installation, every option, the result,
+and testing your own code with a fake environment.
 
 ## How Does It Work?
 

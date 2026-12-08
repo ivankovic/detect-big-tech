@@ -24,9 +24,6 @@ dependencies = []
 [project.optional-dependencies]
 test = ["pytest>=7"]
 
-[project.scripts]
-bigtechdetector = "bigtechdetector.__main__:main"
-
 [tool.setuptools.packages.find]
 where = ["src"]
 
