@@ -1,0 +1,170 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    name: Spec and generated files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python tools/gen.py --check
+
+  python:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    needs: spec
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e "python[test]"
+      - run: python -m pytest python/tests
+
+  go:
+    name: Go ${{ matrix.go }} on ${{ matrix.os }}
+    needs: spec
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        go: ["1.21", "stable"]
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Race detector
+        if: runner.os != 'Windows'
+        run: go test -race ./...
+
+  rust:
+    name: Rust on ${{ matrix.os }}
+    needs: spec
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - name: rustfmt
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - run: cargo test --locked
+      - name: Without the active feature (no dependencies, no networking code)
+        run: cargo test --locked --no-default-features
+
+  rust-msrv:
+    name: Rust MSRV (1.71)
+    needs: spec
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.71 --profile minimal
+      # The library only: the test-only dependencies may need a newer compiler.
+      - run: cargo +1.71 build --locked --lib
+      - run: cargo +1.71 build --locked --lib --no-default-features
+
+  cross-language:
+    name: Cross-language checks (differential fuzzing, strace)
+    needs: [python, go, rust]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: sudo apt-get install -y --no-install-recommends strace
+      - run: python -m pip install -e "python[test]"
+      - name: Random environments give identical results in Python, Go and Rust
+        run: python tools/differential.py --cases 50000
+      - name: Passive mode makes no network calls, writes nothing, starts nothing (every language)
+        run: |
+          (cd go && go build -o ../.build/selfcheck-go ./internal/selfcheck)
+          (cd rust && cargo build --locked --release --example selfcheck)
+          python tools/strace_check.py "python=python -B tools/selfcheck.py" \
+            go=.build/selfcheck-go rust=rust/target/release/examples/selfcheck
+
+  dogfood:
+    # GitHub-hosted runners are Azure VMs: this is a live detection test on real infrastructure.
+    name: Live detection on ${{ matrix.os }}
+    needs: [python, go, rust]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: python -m pip install -e python
+      - name: Build the Go and Rust selfcheck programs
+        shell: bash
+        run: |
+          (cd go && go build -o ../.build/ ./internal/selfcheck)
+          (cd rust && cargo build --locked --release --example selfcheck)
+      - name: By default a GitHub-hosted runner is not big tech (it is a public cloud)
+        shell: bash
+        run: python -c "import bigtechdetector as b; d = b.detect(); print(d); assert d.company is None, d"
+      - name: With public_cloud=True it is Microsoft's public cloud
+        shell: bash
+        run: python -c "import bigtechdetector as b; d = b.detect(public_cloud=True); print(d); assert d.company == 'microsoft' and d.is_public_cloud, d"
+      - name: Python, Go and Rust agree on this real machine
+        shell: bash
+        run: |
+          for args in "" "--public-cloud" "--public-cloud --min-confidence low" "--min-confidence high"; do
+            python tools/selfcheck.py $args > py.txt || true
+            .build/selfcheck $args > go.txt || true
+            rust/target/release/examples/selfcheck $args > rs.txt || true
+            cat py.txt
+            diff --strip-trailing-cr py.txt go.txt && diff --strip-trailing-cr py.txt rs.txt
+          done
+      - name: Active detection (informational)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python tools/selfcheck.py --public-cloud --active || true
+          .build/selfcheck --public-cloud --active || true
+          rust/target/release/examples/selfcheck --public-cloud --active || true

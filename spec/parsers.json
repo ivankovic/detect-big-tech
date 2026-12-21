@@ -1,0 +1,438 @@
+{
+ "_comment": "Shared parser and matcher vectors (docs/spec.md \u00a73-4). Every implementation runs all of them. Whitespace is ASCII only: space, \\t, \\n, \\r, \\v, \\f; lines are split on \\n.",
+ "resolv_conf": [
+  [
+   "domain a.example\nsearch b.example. C.Example\nsearch d.example\n",
+   [
+    "a.example",
+    "b.example",
+    "c.example",
+    "d.example"
+   ]
+  ],
+  [
+   "# search google.com\n",
+   []
+  ],
+  [
+   "; search google.com\n",
+   []
+  ],
+  [
+   "   # search google.com\n",
+   []
+  ],
+  [
+   "nameserver 1.1.1.1 search google.com\noptions search\n",
+   []
+  ],
+  [
+   "SEARCH google.com\n",
+   []
+  ],
+  [
+   "\r\nsearch\tx.example\t\ty.example\r\n\n",
+   [
+    "x.example",
+    "y.example"
+   ]
+  ],
+  [
+   "search\ndomain\n",
+   []
+  ],
+  [
+   "search .\n",
+   []
+  ],
+  [
+   "",
+   []
+  ],
+  [
+   "\fsearch x.example\u000by.example\n",
+   [
+    "x.example",
+    "y.example"
+   ]
+  ],
+  [
+   "search a.example\rsearch b.example\n",
+   [
+    "a.example",
+    "search",
+    "b.example"
+   ]
+  ],
+  [
+   "search a.example\u00a0b.example\n",
+   [
+    "a.example\u00a0b.example"
+   ]
+  ],
+  [
+   "search a.example\u2028search b.example\n",
+   [
+    "a.example\u2028search",
+    "b.example"
+   ]
+  ],
+  [
+   "search x.example\u001cy.example\n",
+   [
+    "x.example\u001cy.example"
+   ]
+  ],
+  [
+   "search x.example\u0000\n",
+   [
+    "x.example"
+   ]
+  ],
+  [
+   "search \u00c4.Example\n",
+   [
+    "\u00c4.example"
+   ]
+  ]
+ ],
+ "krb5_default_realm": [
+  [
+   "[libdefaults]\n default_realm = ANT.AMAZON.COM\n",
+   "ANT.AMAZON.COM"
+  ],
+  [
+   "[realms]\ndefault_realm = A.COM\n",
+   null
+  ],
+  [
+   "[libdefaults]\ndefault_realm = A\ndefault_realm = B\n",
+   "A"
+  ],
+  [
+   "# x\n; y\n  [ libdefaults ]  \n\tdefault_realm=EX.COM\t\n",
+   "EX.COM"
+  ],
+  [
+   "[libdefaults]\ndefault_realms = A\n",
+   null
+  ],
+  [
+   "[libdefaults]\ndefault_realm =\n",
+   null
+  ],
+  [
+   "[libdefaults]\ndefault_realm =\ndefault_realm = B\n",
+   "B"
+  ],
+  [
+   "[LIBDEFAULTS]\ndefault_realm = A\n",
+   null
+  ],
+  [
+   "[libdefaults]\nDEFAULT_REALM = A\n",
+   null
+  ],
+  [
+   "[libdefaults]\r\ndefault_realm = A\r\n",
+   "A"
+  ],
+  [
+   "[libdefaults]\ndefault_realm = EX.COM\u00a0\n",
+   "EX.COM\u00a0"
+  ],
+  [
+   "[libdefaults]\ndefault_realm = A = B\n",
+   "A = B"
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "[libdefaults]\n]\ndefault_realm=A\n",
+   "A"
+  ],
+  [
+   "[libdefaults]\n[\ndefault_realm=A\n",
+   "A"
+  ],
+  [
+   "[libdefaults]\n[]\ndefault_realm=A\n",
+   null
+  ]
+ ],
+ "git_user_email": [
+  [
+   "[user]\n\temail = a@b.com\n",
+   "a@b.com"
+  ],
+  [
+   "[USER]\nEMAIL = \"a@b.com\"\n",
+   "a@b.com"
+  ],
+  [
+   "[user]\nemail=a@x.com\n[core]\n[user]\nemail=b@y.com\n",
+   "b@y.com"
+  ],
+  [
+   "[user \"work\"]\nemail = a@b.com\n",
+   null
+  ],
+  [
+   "[sendemail]\nemail = a@b.com\n",
+   null
+  ],
+  [
+   "[user] email = a@b.com\n",
+   "a@b.com"
+  ],
+  [
+   "[user\nemail = a@b.com\n",
+   null
+  ],
+  [
+   "[user]\n# email = a@b.com\n",
+   null
+  ],
+  [
+   "[user]\nemail = \"\"\n",
+   ""
+  ],
+  [
+   "[user]\r\nemail = a@b.com\r\n",
+   "a@b.com"
+  ],
+  [
+   "[user]\nemail = a@b.com\u00a0\n",
+   "a@b.com\u00a0"
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "[user]\nemail = a@x.com\n[user]\nemail = \n",
+   ""
+  ],
+  [
+   "[user]\temail = a@b.com\n",
+   "a@b.com"
+  ],
+  [
+   "[user\t\"x\"]\nemail = a@b.com\n",
+   null
+  ]
+ ],
+ "email_domain": [
+  [
+   "a@Google.COM",
+   "google.com"
+  ],
+  [
+   "a@b@c.com",
+   "c.com"
+  ],
+  [
+   "no-at-sign",
+   null
+  ],
+  [
+   "a@",
+   null
+  ],
+  [
+   "a@corp.google.com.",
+   "corp.google.com"
+  ],
+  [
+   null,
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "a@ x.com\t",
+   "x.com"
+  ]
+ ],
+ "match": [
+  [
+   "domain",
+   true,
+   "x.com",
+   "x.com",
+   true
+  ],
+  [
+   "domain",
+   true,
+   "corp.x.com",
+   "x.com",
+   true
+  ],
+  [
+   "domain",
+   true,
+   "a.b.x.com",
+   "x.com",
+   true
+  ],
+  [
+   "domain",
+   true,
+   "X.COM",
+   "x.com",
+   true
+  ],
+  [
+   "domain",
+   true,
+   "box.com",
+   "x.com",
+   false
+  ],
+  [
+   "domain",
+   true,
+   "x.com.evil",
+   "x.com",
+   false
+  ],
+  [
+   "domain",
+   true,
+   "xx.com",
+   "x.com",
+   false
+  ],
+  [
+   "domain",
+   true,
+   "com",
+   "x.com",
+   false
+  ],
+  [
+   "domain",
+   true,
+   "",
+   "x.com",
+   false
+  ],
+  [
+   "domain",
+   true,
+   ".x.com",
+   "x.com",
+   true
+  ],
+  [
+   "domain",
+   true,
+   "corp.x.com",
+   "X.Com",
+   true
+  ],
+  [
+   "equals",
+   false,
+   "google",
+   "Google",
+   false
+  ],
+  [
+   "equals",
+   true,
+   "GOOGLE",
+   "google",
+   true
+  ],
+  [
+   "equals",
+   true,
+   "google",
+   "GOOGLE",
+   true
+  ],
+  [
+   "equals",
+   true,
+   "\u212a",
+   "k",
+   false
+  ],
+  [
+   "equals",
+   true,
+   "\u00c4BC",
+   "\u00e4bc",
+   false
+  ],
+  [
+   "equals",
+   true,
+   "\u00c4BC",
+   "\u00c4bc",
+   true
+  ],
+  [
+   "prefix",
+   false,
+   "ip-10-0-0-1.ec2.internal",
+   "ip-",
+   true
+  ],
+  [
+   "prefix",
+   false,
+   "IP-10",
+   "ip-",
+   false
+  ],
+  [
+   "prefix",
+   true,
+   "IP-10",
+   "ip-",
+   true
+  ],
+  [
+   "suffix",
+   false,
+   "host.ec2.internal",
+   ".ec2.internal",
+   true
+  ],
+  [
+   "suffix",
+   false,
+   "ec2.internal",
+   ".ec2.internal",
+   false
+  ],
+  [
+   "contains",
+   false,
+   "xGoogley",
+   "Google",
+   true
+  ],
+  [
+   "contains",
+   true,
+   "xGOOGLEy",
+   "Google",
+   true
+  ],
+  [
+   "contains",
+   false,
+   "",
+   "a",
+   false
+  ]
+ ]
+}
